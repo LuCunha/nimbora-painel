@@ -27,6 +27,10 @@ function registrar(dica, abrir) {
   return alvos.length - 1;
 }
 
+/* "98,3% da meta", em verde quando bate a meta e em vermelho quando não. */
+const daMeta = (atingimento) => ({ texto: `${pct(atingimento)} da meta`, classe: atingimento >= 1 ? "bom" : "ruim" });
+const comSinal = (v) => `${v > 0 ? "+" : ""}${pct(v)}`;
+
 /* ---------- gráficos de colunas ---------- */
 
 function passoRedondo(maximo) {
@@ -63,8 +67,11 @@ const alvoColuna = (p, x, y, w, h, sel) =>
 
 function vazio(caixa) { caixa.textContent = "Sem dados para esses filtros."; }
 
-/* pontos: [{rotulo, coluna, linha, dica, abrir}] — uma série em coluna e outra em linha, no mesmo eixo. */
-function colunaLinha(caixa, pontos, formato) {
+/*
+ * pontos: [{rotulo, coluna, linha, taxa, dica, abrir}] — uma série em coluna e outra em linha, no mesmo eixo.
+ * taxa: {texto, classe} escrita sobre o mês; resumo: HTML da faixa abaixo do gráfico.
+ */
+function colunaLinha(caixa, pontos, formato, resumo = "") {
   if (!pontos.some((p) => p.coluna || p.linha)) return vazio(caixa);
   const A = 290;
   const e = eixos(caixa, Math.max(...pontos.flatMap((p) => [p.coluna, p.linha || 0])), formato, A);
@@ -85,8 +92,11 @@ function colunaLinha(caixa, pontos, formato) {
   const comLinha = pontos.map((p, i) => ({ p, i })).filter(({ p }) => p.linha !== null);
   svg += `<polyline fill="none" stroke="var(--ambar)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${comLinha.map(({ p, i }) => `${x(i)},${e.y(p.linha)}`).join(" ")}"/>`;
   if (faixa > 18) for (const { p, i } of comLinha) svg += `<circle cx="${x(i)}" cy="${e.y(p.linha)}" r="4.5" fill="var(--cartao)" stroke="var(--ambar)" stroke-width="2.5"/>`;
+  if (faixa >= 46) pontos.forEach((p, i) => {
+    if (p.taxa) svg += `<text class="rot ${p.taxa.classe}" x="${x(i)}" y="${e.y(Math.max(p.coluna, p.linha || 0)) - 10}" text-anchor="middle">${p.taxa.texto}</text>`;
+  });
   pontos.forEach((p, i) => { svg += alvoColuna(p, e.m.esquerda + faixa * i, e.m.cima - 18, faixa, base - e.m.cima + 18); });
-  caixa.innerHTML = `<svg viewBox="0 0 ${e.L} ${A}" height="${A}" role="group">${svg}</svg>`;
+  caixa.innerHTML = `<svg viewBox="0 0 ${e.L} ${A}" height="${A}" role="group">${svg}</svg>${resumo}`;
 }
 
 /* Meta (cinza) ao lado do realizado (azul), com o desvio escrito em cima. */
@@ -108,7 +118,11 @@ function metaRealizado(caixa, pontos, formato, selecionado) {
     if ((pontos.length - 1 - i) % salto === 0) svg += `<text x="${Math.min(cx, e.L - 22)}" y="${A - 6}" text-anchor="middle">${p.rotulo}</text>`;
   });
   pontos.forEach((p, i) => { svg += alvoColuna(p, e.m.esquerda + faixa * i, 4, faixa, base - 4, p.mes === selecionado); });
-  caixa.innerHTML = `<svg viewBox="0 0 ${e.L} ${A}" height="${A}" role="group">${svg}</svg>`;
+  const lista = faixa >= 50 ? "" : `<p class="lista-titulo">Realizado e desvio da meta em cada mês</p><div class="lista-meses">${pontos.map((p) => {
+    const desvio = p.real / p.meta - 1;
+    return `<button type="button" aria-pressed="${p.mes === selecionado}" data-alvo="${registrar(p.dica, p.abrir)}"><span>${p.rotulo}</span><b>${formato(p.real)}</b><em class="${desvio >= 0 ? "bom" : "ruim"}">${comSinal(desvio)}</em></button>`;
+  }).join("")}</div>`;
+  caixa.innerHTML = `<svg viewBox="0 0 ${e.L} ${A}" height="${A}" role="group">${svg}</svg>${lista}`;
 }
 
 /*
@@ -141,7 +155,11 @@ function cascata(caixa, passos, formato, subirEhBom = true) {
     svg += `<text x="${x + largura / 2}" y="${A - 6}" text-anchor="middle">${faixa >= 44 ? nome : ""}</text>`;
   });
   passos.forEach((p, i) => { svg += alvoColuna(p, e.m.esquerda + faixa * i, 4, faixa, e.y(0) - 4); });
-  caixa.innerHTML = `<svg viewBox="0 0 ${e.L} ${A}" height="${A}" role="group">${svg}</svg>`;
+  const lista = `<div class="passos">${passos.map((p) => {
+    const sinal = !p.total && p.valor > 0 ? "+" : "";
+    return `<button type="button" class="${p.total ? "total" : ""}" data-alvo="${registrar(p.dica, p.abrir)}"><span>${p.rotulo}</span><b>${sinal}${formato(p.valor)}</b><em class="${p.nota.classe}">${p.nota.texto}</em></button>`;
+  }).join("")}</div>`;
+  caixa.innerHTML = `<svg viewBox="0 0 ${e.L} ${A}" height="${A}" role="group">${svg}</svg>${lista}`;
 }
 
 /* ---------- barras horizontais ---------- */
@@ -151,7 +169,7 @@ function barras(caixa, itens) {
   const maximo = Math.max(...itens.flatMap((i) => [i.valor, i.marca || 0]));
   caixa.innerHTML = itens.map((i) => `
     <button type="button" class="barra" data-alvo="${registrar(i.dica, i.abrir)}">
-      <span>${i.nome}</span><b>${i.texto}</b>
+      <span>${i.nome}</span><b>${i.texto}${i.nota ? ` <small class="${i.nota.classe}">${i.nota.texto}</small>` : ""}</b>
       <span class="pista">
         <i style="width:${Math.max(0, (i.valor / maximo) * 100)}%"></i>
         ${i.marca ? `<u style="left:calc(${(i.marca / maximo) * 100}% - 2px)"></u>` : ""}
@@ -170,7 +188,7 @@ function pilha(nome, linhas, maximo, abrir, cabeca = false) {
   return `<button type="button" class="pilha${cabeca ? " cabeca" : ""}" data-alvo="${registrar(dica, abrir)}">
     <span>${nome}</span>
     <span class="trilha">${partes.filter((p) => p.linhas.length).map((p) => `<i style="width:${(p.total.receita / maximo) * 100}%;background:${p.cor}"></i>`).join("")}</span>
-    <b>${reais(total.receita)}</b></button>`;
+    <b>${reais(total.receita)}<small class="${daMeta(total.atingimento).classe}">${daMeta(total.atingimento).texto}</small></b></button>`;
 }
 
 /* ---------- árvore de decomposição ---------- */
@@ -289,7 +307,7 @@ function detalhar(titulo, linhas, campos) {
   ];
   const tabelas = campos.map((campo) => `
     <h3>Por ${ROTULOS[campo].toLocaleLowerCase("pt-BR")}</h3>
-    <table><thead><tr><th>Nome</th><th class="num">Receita</th><th class="num">Meta</th></tr></thead><tbody>
+    <table><thead><tr><th>Nome</th><th class="num">Receita</th><th class="num">% da meta</th></tr></thead><tbody>
     ${agrupar(linhas, campo).sort((a, b) => b.receita - a.receita).map((g) =>
       `<tr><td>${g.nome}</td><td class="num">${reais(g.receita)}</td><td class="num ${g.atingimento >= 1 ? "bom" : "ruim"}">${pct(g.atingimento)}</td></tr>`).join("")}
     </tbody></table>`).join("");

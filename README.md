@@ -23,6 +23,7 @@ Dê dois cliques em `index.html`. Não precisa de servidor, instalação nem int
 - Capa com a imagem do grupo inteira e, abaixo dela, um botão para cada área do menu, com o mesmo ícone. No celular, o título é refeito em HTML, com um recorte do prédio.
 - Menu lateral em grupos, que pode ser recolhido.
 - Filtros por período, unidade e região; canal e produto ficam em "Mais filtros".
+- Percentuais e valores principais escritos na tela, para funcionar também no toque.
 - Dica ao passar o mouse e detalhe lateral ao clicar em gráficos, barras, cartões de situação e linhas de relatório.
 - Árvore em que a ordem das dimensões pode ser trocada.
 - Tema claro e escuro, layout para computador e celular.

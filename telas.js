@@ -17,17 +17,18 @@ const indicadores = (itens) => `<div class="kpis">${itens.map(([nomeIcone, cor, 
 
 /* Cartões tingidos com a situação diante da meta; abrem o detalhe. */
 function situacoes(linhas) {
+  const receita = somar(linhas).receita;
   return `<div class="kpis" style="margin-top:16px">${porSituacao(linhas).map((s, i) => `
     <button type="button" class="cartao kpi situacao" style="--cor:${s.cor};--i:${i + 3}" data-alvo="${registrar(null, () =>
       s.linhas.length && detalhar(s.nome, s.linhas, ["unidade", "regiao"]))}">
       <div class="kpi-icone">${icone(s.icone)}</div>
-      <div><span>${s.nome}</span><strong>${reais(s.total.receita)}</strong><small>${s.combinacoes} ${s.combinacoes === 1 ? "combinação" : "combinações"} de produto e região</small></div>
+      <div><span>${s.nome}</span><strong>${reais(s.total.receita)}</strong><small>${receita ? pct(s.total.receita / receita) : "0%"} da receita · ${s.combinacoes} ${s.combinacoes === 1 ? "combinação" : "combinações"} de produto e região</small></div>
     </button>`).join("")}</div>
     <p class="nota">Abaixo da meta: menos de 97% atingido. Em atenção: de 97% a menos de 100%. Na meta: 100% ou mais.</p>`;
 }
 
 /* Gráfico mensal de coluna + linha. */
-function mensal(id, ctx, { coluna: emColuna, linha, nomeColuna, nomeLinha, formato, extras = () => [] }) {
+function mensal(id, ctx, { coluna: emColuna, linha, nomeColuna, nomeLinha, formato, extras = () => [], taxa, oQue }) {
   const pontos = ctx.meses.map((mes) => {
     const doMes = ctx.linhas.filter((l) => l.mes === mes);
     const t = somar(doMes);
@@ -36,6 +37,7 @@ function mensal(id, ctx, { coluna: emColuna, linha, nomeColuna, nomeLinha, forma
       rotulo: rotuloMes(mes),
       coluna: emColuna(t),
       linha: valorLinha,
+      taxa: taxa(t, [mes]),
       dica: montarDica(rotuloMes(mes), [
         [nomeColuna, formato(emColuna(t))],
         ...(valorLinha === null ? [] : [[nomeLinha, formato(valorLinha)]]),
@@ -44,7 +46,29 @@ function mensal(id, ctx, { coluna: emColuna, linha, nomeColuna, nomeLinha, forma
       abrir: () => detalhar(`Detalhe de ${rotuloMes(mes)}`, doMes, ["unidade", "regiao", "canal"]),
     };
   });
-  colunaLinha($(`#${id}`), pontos, formato);
+  // Último mês e período inteiro por escrito: no celular não há como passar o mouse.
+  const quadro = (rotulo, linhas, meses) => {
+    const t = somar(linhas);
+    const r = taxa(t, meses);
+    return `<div><span>${rotulo}</span><b>${formato(emColuna(t))}</b><em class="${r ? r.classe : "neutro"}">${r ? `${r.texto} ${oQue}` : "sem ano anterior"}</em></div>`;
+  };
+  const ultimo = ctx.meses.at(-1);
+  const resumo = `<div class="resumo-mensal">${quadro(`${nomeColuna} em ${rotuloMes(ultimo)}`, ctx.linhas.filter((l) => l.mes === ultimo), [ultimo])}${
+    ctx.meses.length > 1 ? quadro(`${nomeColuna} no período`, ctx.linhas, ctx.meses) : ""}</div>`;
+  colunaLinha($(`#${id}`), pontos, formato, resumo);
+}
+
+/* Percentuais escritos nos gráficos mensais. */
+const neutro = (v) => ({ texto: pct(v), classe: "neutro" });
+const taxaMeta = (t) => ({ texto: pct(t.atingimento), classe: daMeta(t.atingimento).classe });
+function variacaoAnual(chave) {
+  return (t, meses) => {
+    if (!meses.every((m) => m >= 12)) return null;
+    const antes = somar(filtrar(meses.map((m) => m - 12)))[chave];
+    if (!antes) return null;
+    const v = t[chave] / antes - 1;
+    return { texto: comSinal(v), classe: v >= 0 ? "bom" : "ruim" };
+  };
 }
 
 /* Barras de um agrupamento, clicáveis. */
@@ -55,6 +79,7 @@ function ranking(id, ctx, campo, { valor, formato, marca, extras, detalhes }) {
     valor: valor(g),
     marca: marca ? marca(g) : null,
     texto: formato(valor(g)),
+    nota: marca ? daMeta(g.atingimento) : null,
     dica: montarDica(g.nome, extras(g)),
     abrir: () => detalhar(g.nome, g.linhas, detalhes),
   })));
@@ -196,11 +221,11 @@ const TELAS = {
     subtitulo: "Os principais números do Grupo e a situação diante da meta.",
     topo: (ctx) => indicadores([kpiReceita(ctx), kpiEbitda(ctx),
       ["pessoas", "ambar", "Novos clientes", curto(ctx.t.novos), variacao(ctx.t.novos, ctx.a?.novos)]]) + situacoes(ctx.linhas),
-    corpo: () => painel("Receita mensal contra a meta", "Passe o cursor sobre um mês para ver os valores e clique para abrir o detalhe.",
+    corpo: () => painel("Receita mensal contra a meta", "Os percentuais mostram quanto da meta foi atingido. Toque ou clique em um mês para abrir o detalhe.",
         legenda([["Receita líquida", "var(--azul)"], ["Meta", "var(--ambar)"]]) + caixa("g1"))
       + `<div class="par">${painel("Unidades de negócio", "O traço marca a meta.", '<div id="b1"></div>')}${painel("Regiões", "O traço marca a meta.", '<div id="b2"></div>')}</div>`,
     desenhar(ctx) {
-      mensal("g1", ctx, { coluna: (t) => t.receita, linha: (t) => t.meta, nomeColuna: "Receita", nomeLinha: "Meta", formato: reais, extras: (t) => [["Atingimento", pct(t.atingimento)]] });
+      mensal("g1", ctx, { coluna: (t) => t.receita, linha: (t) => t.meta, nomeColuna: "Receita", nomeLinha: "Meta", formato: reais, extras: (t) => [["Atingimento", pct(t.atingimento)]], taxa: taxaMeta, oQue: "da meta" });
       ranking("b1", ctx, "unidade", { ...porReceita, detalhes: ["produto", "regiao", "canal"] });
       ranking("b2", ctx, "regiao", { ...porReceita, detalhes: ["unidade", "canal"] });
     },
@@ -241,10 +266,11 @@ const TELAS = {
         const doMes = ctx.linhas.filter((l) => l.mes === escolha.mes);
         const t = somar(doMes);
         $("#t-ponte").textContent = `Ponte de ${rotuloMes(escolha.mes)}`;
-        const total = (rotulo, valor) => ({ rotulo, valor, total: true, dica: montarDica(rotulo, [["Valor", reais(valor)]]), abrir: () => detalhar(`Detalhe de ${rotuloMes(escolha.mes)}`, doMes, ["unidade", "regiao"]) });
+        const total = (rotulo, valor) => ({ rotulo, valor, total: true, nota: rotulo === "Meta" ? { texto: "base da ponte", classe: "neutro" } : daMeta(t.atingimento), dica: montarDica(rotulo, [["Valor", reais(valor)]]), abrir: () => detalhar(`Detalhe de ${rotuloMes(escolha.mes)}`, doMes, ["unidade", "regiao"]) });
         cascata($("#g2"), [total("Meta", t.meta), ...agrupar(doMes, "unidade").map((g) => ({
           rotulo: g.nome.replace("Nimbora ", ""),
           valor: g.receita - g.meta,
+          nota: { texto: `${comSinal(g.atingimento - 1)} sobre a meta`, classe: g.atingimento >= 1 ? "bom" : "ruim" },
           dica: montarDica(g.nome, [["Desvio", reais(g.receita - g.meta)], ["Atingimento", pct(g.atingimento)]]),
           abrir: () => detalhar(`${g.nome} · ${rotuloMes(escolha.mes)}`, g.linhas, ["produto", "regiao"]),
         })), total("Realizado", t.receita)], reais);
@@ -272,9 +298,9 @@ const TELAS = {
       ["dinheiro", "violeta", "Ticket médio", reaisExatos(t.ticket), variacao(t.ticket, a?.ticket)],
       ["pessoas", "ambar", "Novos clientes", curto(t.novos), variacao(t.novos, a?.novos)],
     ]),
-    corpo: () => painel("Transações por mês", "A linha mostra o mesmo mês um ano antes, quando existe.",
+    corpo: () => painel("Transações por mês", "A linha mostra o mesmo mês um ano antes, quando existe; o percentual é a variação sobre ela.",
       legenda([["Transações", "var(--azul)"], ["Um ano antes", "var(--ambar)"]]) + caixa("g1"))
-      + painel("Novos clientes por mês", "A linha mostra o mesmo mês um ano antes, quando existe.",
+      + painel("Novos clientes por mês", "A linha mostra o mesmo mês um ano antes, quando existe; o percentual é a variação sobre ela.",
         legenda([["Novos clientes", "var(--azul)"], ["Um ano antes", "var(--ambar)"]]) + caixa("g2")),
     desenhar(ctx) {
       for (const [id, chave, nome] of [["g1", "transacoes", "Transações"], ["g2", "novos", "Novos clientes"]]) {
@@ -283,6 +309,7 @@ const TELAS = {
           linha: (t, mes) => (mes >= 12 ? somar(filtrar([mes - 12]))[chave] : null),
           nomeColuna: nome, nomeLinha: "Um ano antes", formato: curto,
           extras: (t) => [["Ticket médio", reaisExatos(t.ticket)]],
+          taxa: variacaoAnual(chave), oQue: "sobre um ano antes",
         });
       }
     },
@@ -307,18 +334,19 @@ const TELAS = {
       ["nota", "ambar", "Custos e despesas", reais(ctx.t.custo + ctx.t.despesa), variacao(ctx.t.custo + ctx.t.despesa, ctx.a && ctx.a.custo + ctx.a.despesa, { menorMelhor: true })],
       kpiEbitda(ctx)]),
     corpo: () => painel("Ponte do resultado", "Verde soma, vermelho subtrai.", caixa("g0"))
-      + `<div class="par">${painel("Receita e EBITDA", "Valores mensais na mesma escala.", legenda([["Receita líquida", "var(--azul)"], ["EBITDA", "var(--ambar)"]]) + caixa("g1"))}
-        ${painel("Custos e despesas", "Valores mensais na mesma escala.", legenda([["Custos", "var(--azul)"], ["Despesas", "var(--ambar)"]]) + caixa("g2"))}</div>`,
+      + `<div class="par">${painel("Receita e EBITDA", "Mesma escala. O percentual é a margem EBITDA.", legenda([["Receita líquida", "var(--azul)"], ["EBITDA", "var(--ambar)"]]) + caixa("g1"))}
+        ${painel("Custos e despesas", "Mesma escala. O percentual é a soma dos dois sobre a receita.", legenda([["Custos", "var(--azul)"], ["Despesas", "var(--ambar)"]]) + caixa("g2"))}</div>`,
     desenhar(ctx) {
       const { t } = ctx;
       const passo = (rotulo, curtoNome, valor, total) => ({
         rotulo, curto: curtoNome, valor, total,
         dica: montarDica(rotulo, [["Valor", reais(valor)], ["Sobre a receita", pct(t.receita ? Math.abs(valor) / t.receita : 0)]]),
+        nota: { texto: `${pct(t.receita ? Math.abs(valor) / t.receita : 0)} da receita`, classe: "neutro" },
         abrir: () => detalhar(rotulo, ctx.linhas, ["unidade", "produto"]),
       });
       cascata($("#g0"), [passo("Receita líquida", "Receita", t.receita, true), passo("Custos", "Custos", -t.custo), passo("Lucro bruto", "Lucro", t.lucro, true), passo("Despesas", "Desp.", -t.despesa), passo("EBITDA", "EBITDA", t.ebitda, true)], reais);
-      mensal("g1", ctx, { coluna: (x) => x.receita, linha: (x) => x.ebitda, nomeColuna: "Receita", nomeLinha: "EBITDA", formato: reais, extras: (x) => [["Margem EBITDA", pct(x.margem)]] });
-      mensal("g2", ctx, { coluna: (x) => x.custo, linha: (x) => x.despesa, nomeColuna: "Custos", nomeLinha: "Despesas", formato: reais });
+      mensal("g1", ctx, { coluna: (x) => x.receita, linha: (x) => x.ebitda, nomeColuna: "Receita", nomeLinha: "EBITDA", formato: reais, extras: (x) => [["Margem EBITDA", pct(x.margem)]], taxa: (x) => neutro(x.margem), oQue: "de margem EBITDA" });
+      mensal("g2", ctx, { coluna: (x) => x.custo, linha: (x) => x.despesa, nomeColuna: "Custos", nomeLinha: "Despesas", formato: reais, taxa: (x) => neutro(x.receita ? (x.custo + x.despesa) / x.receita : 0), oQue: "da receita, somando despesas" });
     },
   },
 
@@ -359,10 +387,10 @@ const TELAS = {
       ["relogio", "ambar", "Tempo médio", `${numero(t.tempo, 1)} min`, variacao(t.tempo, a?.tempo, { menorMelhor: true })],
     ]),
     corpo: () => painel("Chamados abertos e resolvidos no prazo", "Quanto menor a distância entre coluna e linha, melhor.",
-        legenda([["Chamados", "var(--azul)"], ["Resolvidos no prazo", "var(--ambar)"]]) + caixa("g1"))
+        legenda([["Chamados", "var(--azul)"], ["Resolvidos no prazo", "var(--ambar)"]]) + '<p class="lista-titulo">Os percentuais são de chamados resolvidos no prazo.</p>' + caixa("g1"))
       + painel("Resolvidos no primeiro contato", "Por unidade de negócio.", '<div id="b1"></div>'),
     desenhar(ctx) {
-      mensal("g1", ctx, { coluna: (t) => t.chamados, linha: (t) => t.noPrazo, nomeColuna: "Chamados", nomeLinha: "No prazo", formato: curto, extras: (t) => [["% no prazo", pct(t.sla)]] });
+      mensal("g1", ctx, { coluna: (t) => t.chamados, linha: (t) => t.noPrazo, nomeColuna: "Chamados", nomeLinha: "No prazo", formato: curto, extras: (t) => [["% no prazo", pct(t.sla)]], taxa: (t) => neutro(t.sla), oQue: "no prazo" });
       ranking("b1", ctx, "unidade", { valor: (g) => g.resolucao, formato: pct, extras: (g) => [["Chamados", curto(g.chamados)], ["1º contato", pct(g.resolucao)], ["No prazo", pct(g.sla)]], detalhes: ["produto", "regiao"] });
     },
   },
