@@ -2,6 +2,8 @@
 
 Painel web de demonstração para um grupo nacional de varejo digital, pagamentos, crédito e tecnologia. A empresa não existe e todos os nomes, números e metas são simulados. Projeto pessoal, desenvolvido com apoio de ferramentas de IA.
 
+Inspirado em painéis de indicadores que desenvolvo no trabalho, recriado com empresa e dados fictícios.
+
 ## Como abrir
 
 Dê dois cliques em `index.html`. Não precisa de servidor, instalação nem internet.
