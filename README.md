@@ -1,6 +1,6 @@
 # Grupo Nimbora: Central de Resultados
 
-Painel web de demonstração para um grupo nacional de varejo digital, pagamentos, crédito e tecnologia. A empresa não existe e todos os nomes, números e metas são inventados. Projeto pessoal, desenvolvido com apoio de ferramentas de IA.
+Painel web de demonstração para um grupo nacional de varejo digital, pagamentos, crédito e tecnologia. A empresa não existe e todos os nomes, números e metas são simulados. Projeto pessoal, desenvolvido com apoio de ferramentas de IA.
 
 ## Como abrir
 

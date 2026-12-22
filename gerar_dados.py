@@ -1,4 +1,4 @@
-"""Gera os dados fictícios do painel do Grupo Nimbora (empresa inventada).
+"""Gera os dados fictícios do painel do Grupo Nimbora (empresa fictícia).
 
 Uso:  python gerar_dados.py
 Saída: data/dados.js
